@@ -83,7 +83,7 @@ process.env.ARCHIE_CATALOG_DB
   ?? path.join(__dirname, 'archie_catalog.db')   // repo-local fallback
 ```
 
-`DATA_DIR` is the same env var [archieRag.js](../server/archieRag.js) reads — Fly volume mount at `/data`.
+`DATA_DIR` is the same env var [archieRag.js](../server/archieRag.js) reads — Docker bind mount at `/data` on the VPS.
 
 ### Exit codes
 
@@ -216,9 +216,12 @@ If the script dies mid-sweep:
 
 ---
 
-## 8. Scheduling on Fly.io
+## 8. Scheduling
 
-Two viable patterns; pick one.
+Current practice: run the harvest **locally** and upload the resulting
+`archie_catalog.db` to the VPS data dir (`/srv/data/archie-chatbot`) — the full
+harvest takes ~30 min and shouldn't run on the live VM. If automated refresh is
+ever wanted, two viable patterns; pick one.
 
 ### A. In-process scheduler (simplest)
 
@@ -239,27 +242,20 @@ if (process.env.ENABLE_HARVEST === '1') {
 }
 ```
 
-Pros: no extra Fly machine, runs on the existing process.
-Cons: `auto_stop_machines = true` may suspend the VM mid-harvest. Mitigate with `min_machines_running = 1` during the harvest window, or accept that the next request will resume.
+Pros: no extra infrastructure, runs on the existing process.
+Cons: harvest CPU/IO shares the container with live chat traffic.
 
-### B. Separate Fly machine with cron-style schedule
+### B. Host cron on the VPS
 
-```toml
-[processes]
-  app = "node server/index.js"
-  harvest = "node server/scripts/harvest.js"
-
-[[vm]]
-  memory = "512mb"
-  cpu_kind = "shared"
+```bash
+# /etc/cron.d/archie-harvest — nightly at 03:30
+30 3 * * * lieuwe docker exec archie-chatbot node server/scripts/harvest.js
 ```
 
-Then drive with `flyctl machine run --schedule daily ... -- harvest` or [Fly's scheduled machine API](https://fly.io/docs/apps/scheduled-machines/). Both processes share the volume mount at `/data`.
+Pros: clean separation from the request path, standard tooling.
+Cons: full harvest is heavy for the VPS; prefer incremental runs only.
 
-Pros: clean separation, no live-reqest interference.
-Cons: extra machine. Trivial cost (idle machine ~$0).
-
-Recommendation: **start with A**, switch to B if the harvest ever interferes with chat latency.
+Recommendation: **stick with local harvest + upload** unless the catalog needs to refresh more often than you're willing to run it by hand.
 
 ---
 

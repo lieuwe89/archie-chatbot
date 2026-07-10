@@ -56,5 +56,5 @@ Archie is an AI-powered archival assistant for the Groninger Archieven. It provi
 *   **ES Modules:** The project uses native ES modules (`"type": "module"` in `package.json`).
 *   **Function Calling:** Tools are defined as Gemini function declarations in `server/archieTools.js`.
 *   **RAG Implementation:** Large documents are chunked into ~2000-character segments with 3072-dimension embeddings.
-*   **Persistent Data:** In production, data is stored in `/data` (mounted Fly.io volume). In development, it defaults to `server/database/`.
+*   **Persistent Data:** In production, data is stored in `/data` (Docker bind mount from `/srv/data/archie-chatbot` on the VPS). In development, it defaults to `server/database/`.
 *   **Authentication:** JWT-based for user accounts; simple password-based for the `/archie/admin` panel.

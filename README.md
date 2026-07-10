@@ -59,10 +59,10 @@ Users ask questions in Dutch or English. Archie uses Gemini to understand the qu
 ### Deployment
 | Component | Detail |
 |-----------|--------|
-| Platform | Fly.io (region: `ams`) |
-| Container | Docker, Node.js 20 bookworm-slim |
-| Persistent storage | Fly.io volume `archie_data` → `/data` |
-| VM | 512 MB RAM, 1 shared CPU, scale-to-zero |
+| Platform | Contabo VPS (self-hosted), Caddy reverse proxy |
+| Container | Docker Compose, Node.js 20 bookworm-slim (`ghcr.io/lieuwe89/archie-chatbot`) |
+| Persistent storage | Host bind mount `/srv/data/archie-chatbot` → `/data` |
+| CI/CD | GitHub Actions (`.github/workflows/deploy-vps.yml`) on push to `main` |
 
 ---
 
@@ -122,25 +122,11 @@ Tavily-backed tools share usage tracking in SQLite (`tavily_usage` table); the s
 
 ## Session management
 
-- **Redis** (when `REDIS_URL` is set) — sessions shared across all instances
-- **SQLite** (fallback) — sessions persisted to database but not shared between instances
+- **SQLite** (default) — sessions persisted to database; used in production (single instance on the VPS)
+- **Redis** (when `REDIS_URL` is set) — optional, shares sessions across multiple instances; not used in the current deployment
 - Sessions identified by cookie (server-side)
 - Sessions expire after 24 hours
 - Chat history stored per session in server memory (lost on restart)
-
-### Multi-instance deployment
-
-For multiple Archie instances (e.g., Fly.io with multiple machines), use Redis to sync sessions:
-
-```bash
-# Set Redis URL in production secrets
-fly secrets set REDIS_URL=redis://your-redis-server:6379
-```
-
-Without Redis, each instance has its own SQLite database and sessions won't sync. Use Redis for:
-- Multiple Fly.io machines
-- Multiple physical servers
-- Scaling without shared filesystem
 
 ---
 
@@ -222,26 +208,13 @@ Uploads are processed in the background. Large PDFs are chunked client-side (256
 
 ---
 
-## Deployment (Fly.io)
+## Deployment (Contabo VPS)
 
-```bash
-fly deploy
-```
+Self-hosted at `archie-chatbot.lieuwejongsma.nl`. Pushing to `main` triggers `.github/workflows/deploy-vps.yml`, which builds the Docker image and deploys it to the VPS via Docker Compose. Caddy terminates TLS and proxies to the container (host bind `127.0.0.1:3004` → container `:4008`).
 
-### Required secrets
+Secrets live in `/srv/apps/archie-chatbot/.env` on the VPS (see `deploy/env.example`). Persistent data (vector store, auth DB) is bind-mounted from `/srv/data/archie-chatbot` to `/data` in the container.
 
-```bash
-fly secrets set GEMINI_API_KEY=...
-fly secrets set ARCHIE_ADMIN_PASSWORD=...
-fly secrets set TAVILY_API_KEY=...
-```
-
-### fly.toml highlights
-
-- `primary_region = "ams"` — Amsterdam
-- Volume `archie_data` mounted at `/data` for persistent vector store and auth DB
-- `auto_stop_machines = true` / `min_machines_running = 0` — scales to zero when idle
-- `force_https = true`
+Full runbook: [deploy/README.md](deploy/README.md).
 
 ---
 

@@ -29,7 +29,7 @@ Run these from the project root:
 - `archieTools.js`: Defines the agentic tools using Gemini function declarations. Archie can autonomously call APIs like AlleGroningers, OpenArch, and Tavily for targeted web search.
 - `archieRag.js`: Handles embedding generation and LanceDB vector search. Large documents are chunked into ~2000-character segments with 3072-dimension embeddings.
 - `archieSession.js`: Manages in-memory chat sessions.
-- `database/`: Contains SQLite initialization and queries. Persistent data in production is stored in `/data` (a mounted Fly.io volume), while dev defaults to `server/database/`.
+- `database/`: Contains SQLite initialization and queries. Persistent data in production is stored in `/data` (Docker bind mount from `/srv/data/archie-chatbot` on the VPS), while dev defaults to `server/database/`.
 
 ### Frontend (`src/`)
 - React/Vite app using Tailwind CSS for styling.

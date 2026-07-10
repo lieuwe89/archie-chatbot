@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.1] - 2026-07-10
+### Removed
+- Stale Fly.io artifacts after the July 2026 Contabo VPS migration: `fly.toml`, `.github/workflows/deploy.yml` (Fly deploy workflow), and `archie-redis-fly/` (Redis dropped; SQLite session store used instead)
+
+### Changed
+- README, deploy runbook, AGENTS.md, GEMINI.md, and OAI harvester doc rewritten to describe the VPS deployment (Docker Compose + Caddy, `/srv/data/archie-chatbot` bind mount, `deploy-vps.yml` CI)
+
 ## [2.2.1] - 2026-04-27
 ### Fixed
 - Tool-call labels in chat UI now show friendly names for every search tool (Groninger Archieven, OpenArch, Poparchief, Filmbank, Kentekens, archive catalog) instead of raw camelCase function names
