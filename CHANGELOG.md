@@ -7,6 +7,25 @@
 ### Changed
 - README, deploy runbook, AGENTS.md, GEMINI.md, and OAI harvester doc rewritten to describe the VPS deployment (Docker Compose + Caddy, `/srv/data/archie-chatbot` bind mount, `deploy-vps.yml` CI)
 
+## [2.4.0] - 2026-05-24
+### Changed
+- Dropped the `/archie/` subpath everywhere (Vite base, React Router basename, Express dual-mount, admin panel HTML, chat API endpoint) — app now serves clean paths under `archie-chatbot.lieuwejongsma.nl`
+- Dropped Redis: `sessionStoreFactory` falls back to SQLite when `REDIS_URL` is unset, saving one container and the `archie-redis` Fly app
+
+### Added
+- VPS deploy artifacts: `docker-compose.yml` (binds `127.0.0.1:3004` → `:4008`), `.github/workflows/deploy-vps.yml` (build → GHCR → SSH deploy), Caddy site block, `deploy/env.example`, and runbook in `deploy/README.md`
+
+## [2.3.0] - 2026-04-28
+### Added
+- Item-level harvesting in the OAI harvester: 780K+ item-level catalog entries extracted from EAD `dsc` components, searchable via `searchArchieCatalog`
+
+### Fixed
+- EAD extraction now handles components inside the `dsc` element and multiple `unitid` elements per component
+- `DATA_DIR` env var configured properly; route imports deferred for correct module initialization
+
+### Changed
+- System prompt now emphasizes catalog search for personal-name queries
+
 ## [2.2.1] - 2026-04-27
 ### Fixed
 - Tool-call labels in chat UI now show friendly names for every search tool (Groninger Archieven, OpenArch, Poparchief, Filmbank, Kentekens, archive catalog) instead of raw camelCase function names
