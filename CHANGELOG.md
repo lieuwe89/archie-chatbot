@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.5.1] - 2026-11-28
+### Security
+- `.dockerignore` excludes `.env` and `.env.*` (except `.env.example`), so API keys and the admin password are no longer baked into the Docker image; settings come from `env_file`
+
 ## [2.5.0] - 2026-11-28
 ### Fixed
 - Tool-calling loop: tool results are now paired with their call id, so models see their own searches (broken for all providers before). Moved to `server/archieChat.js` (`runChat`) with a 6-step cap, a 90 s turn budget, a final no-tools answer step, duplicate-search guard and a fallback for tool calls written as text
