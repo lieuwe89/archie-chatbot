@@ -366,7 +366,8 @@ async function searchAlleGroningers({ q, fuzzy, deed_type, gemeente, rows = 5, s
         municipality: p.metadata?.register_gemeente,
         register: p.metadata?.register_naam,
         occupation: p.metadata?.beroep,
-        url: handle || `https://www.allegroningers.nl/zoeken-op-naam/persons/${p.entity_uuid}`,
+        // the site has no person page; /persons/{uuid} lands on not-found, the deed page is its own permalink
+        url: handle || `https://www.allegroningers.nl/zoeken-op-naam/deeds/${p.deed_id}`,
         handle: handle || null
       }
     })
@@ -404,6 +405,16 @@ function sanitizeFtsQuery(raw) {
   return tokens.length ? tokens.join(' ') : null
 }
 
+// groningerarchieven.nl/archieven (where the Handles resolve) fails with a MAIS-Flexis error;
+// archieven.nl serves the same MAIS records, but only with mivast=0.
+function catalogViewUrl(r) {
+  const guid = r.handle?.match(/hdl\.handle\.net\/21\.12105\/([0-9A-F]+)/i)?.[1]
+  if (guid) return `https://www.archieven.nl/nl/zoeken?mivast=0&mizig=0&miadt=5&miguid=${guid}`
+  const mais = r.handle?.match(/groningerarchieven\.nl\/[^?]*\?(.*)$/)?.[1]
+  if (mais) return `https://www.archieven.nl/nl/zoeken?${mais.replace(/(^|&)mivast=\d+/, '$1mivast=0')}`
+  return r.handle || `https://www.archieven.nl/nl/zoeken?mivast=0&mizig=210&miadt=5&micode=${encodeURIComponent(r.archive_no)}&miview=inv2`
+}
+
 async function searchArchieCatalog({ q, limit = 10 }) {
   const ftsQuery = sanitizeFtsQuery(q)
   if (!ftsQuery) return { error: 'Empty or invalid query.' }
@@ -432,8 +443,7 @@ async function searchArchieCatalog({ q, limit = 10 }) {
         ...(type === 'index' ? { details: r.description?.slice(0, 800) } : {}),
         // index rows store a plain MAIS page link here; only hdl.handle.net is a persistent Handle
         handle: r.handle?.includes('hdl.handle.net') ? r.handle : null,
-        url: r.handle
-          || `https://www.groningerarchieven.nl/archieven?mivast=5&miadt=5&mizig=${r.archive_no}&miview=inv2`,
+        url: catalogViewUrl(r),
       }
     }
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.6.2] - 2026-11-28
+### Fixed
+- AlleGroningers results link to the deed page (`/zoeken-op-naam/deeds/{deed_id}`); `/persons/{uuid}` landed on not-found
+- Catalog results get a working `url` on archieven.nl (by guid for EAD records, the stored MAIS query with `mivast=0` for index rows): groningerarchieven.nl/archieven, where the Handles resolve, shows a MAIS-Flexis error. `handle` stays as the citation; the system prompt says to link `url`
+- Fallback catalog link puts the archive number in `micode` instead of `mizig`
+
 ## [2.6.1] - 2026-11-28
 ### Fixed
 - `searchArchieCatalog` index results include `details` (the record's fields, max 800 chars), so the model sees e.g. destination and residence instead of a 12-word snippet
