@@ -1,6 +1,6 @@
 {
   "name": "archie-chatbot",
-  "version": "2.6.2",
+  "version": "2.6.3",
   "description": "AI chatbot for the Groninger Archieven",
   "type": "module",
   "main": "server/index.js",

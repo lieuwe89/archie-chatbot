@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.6.3] - 2026-11-28
+### Fixed
+- Server failed to start in 2.6.2: backticks inside the system-prompt template literal
+
 ## [2.6.2] - 2026-11-28
 ### Fixed
 - AlleGroningers results link to the deed page (`/zoeken-op-naam/deeds/{deed_id}`); `/persons/{uuid}` landed on not-found
