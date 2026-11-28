@@ -293,39 +293,21 @@ To paginate beyond a single result set, FTS5 has no built-in offset that's stabl
 
 ---
 
-## 11. Adding a future extractor
+## 11. Nadere toegangen (`oai_mi`)
 
-Skeleton for, say, `oai_mi` (the De Ree native MAIS-internal schema):
-
-```js
-function extractMiRecord(record, setSpec, metadataPrefix, fetchedAt) {
-  const header = record.header || {}
-  if (header['@status'] === 'deleted' || !record.metadata) {
-    return { guid: textOf(header.identifier), datestamp: textOf(header.datestamp), isDeleted: true }
-  }
-  const mi = record.metadata.mi   // root tag depends on schema
-  // ...map mi.* into the same {guid, archive_no, title, scope, ...} shape
-}
+```bash
+node server/scripts/harvest.js --prefix oai_mi        # incremental
+node server/scripts/harvest.js --prefix oai_mi --full
 ```
 
-Shape contract (return value):
+`oai_mi` is De Ree's native MAIS schema. For `Open_data_5` it carries the *nadere toegangen*: indexes on inventory items (prisoner registers, militia lists, voters 1797, census 1839, passports, Belgian refugees 1914-18, estate inventories), plus charters, films and maps. One OAI record is a tree of `<record type="…">` nodes, each with `<recorditems><item label="…">` fields and a `<bron>` link.
 
-```ts
-type ExtractedRecord =
-  | { isDeleted: true, guid: string, datestamp: string }
-  | {
-      isDeleted: false,
-      guid: string, handle: string|null,
-      archive_no: string, repository_code: string,
-      set_spec: string, metadata_prefix: string,
-      title: string, creator: string|null,
-      date_from: number|null, date_to: number|null,
-      scope: string|null, subjects: string|null /* JSON */, language: string|null,
-      datestamp: string, fetched_at: string,
-      is_deleted: 0
-    }
-  | null   // skip silently
-```
+- `extractMiRecords` turns every node into a row in `items`, so `searchArchieCatalog` finds them with no extra tool (the tool reports them as `type: "index"`).
+- `guid` = `mi-<top OAI id>-<node GUID>`. On every update of a top record the whole tree is first marked deleted, then upserted, so nodes removed upstream disappear.
+- `title` = the unlabelled item; `description` = node type, `label: value` fields and an `Uit:` line with the ancestor titles, so a person row also matches on the source title. `archive_no`, dates and link are inherited from the parent when a node has none.
+- Size (2026-11-28): 207 live top records (the list header says 258; the rest are deletions), ~204k rows.
+- Quirk: the nested `<record>`/`<item>` elements inherit the OAI default namespace. Parsers that resolve namespaces must look them up with it (`fast-xml-parser` with `removeNSPrefix` is fine).
+- `oai_a2a` and `oai_dc` return `noRecordsMatch` for this set. Library records (book descriptions, MAIS `miaet=14`) are in no format.
 
 ---
 

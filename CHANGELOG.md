@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.6.0] - 2026-11-28
+### Added
+- Harvest of the nadere toegangen (`node server/scripts/harvest.js --prefix oai_mi`): prisoner registers, militia lists, voter and census lists, passports, refugee lists, estate inventories, charters, films and maps go into the catalog `items` table. `searchArchieCatalog` returns them as `type: "index"`; the system prompt says to search them next to AlleGroningers, which does not have them
+
 ## [2.5.1] - 2026-11-28
 ### Security
 - `.dockerignore` excludes `.env` and `.env.*` (except `.env.example`), so API keys and the admin password are no longer baked into the Docker image; settings come from `env_file`

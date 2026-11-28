@@ -19,7 +19,7 @@ const TAVILY_DOMAINS = [
 export const toolDeclarations = [
   {
     name: 'searchArchieCatalog',
-    description: 'Search the local mirror of Groninger Archieven inventory finding aids (EAD records harvested via OAI-PMH). Returns archive numbers, titles, creators, date ranges, and persistent handle URLs. PREFER this over searchGroningerarchieven for any question about specific fonds, collections, inventories, or historical institutions/families that may have an archive number. Free, instant, structured data.',
+    description: 'Search the local mirror of Groninger Archieven inventory finding aids (EAD records harvested via OAI-PMH) and their nadere toegangen (indexes: prisoners, militia lists, voters 1797, census 1839, passports, Belgian refugees 1914-18, estate inventories, charters, films, maps; type "index"). Returns archive numbers, titles, creators, date ranges, and persistent handle URLs. PREFER this over searchGroningerarchieven for any question about specific fonds, collections, inventories, or historical institutions/families that may have an archive number. Free, instant, structured data.',
     parameters: {
       type: 'object',
       properties: {
@@ -416,20 +416,23 @@ async function searchArchieCatalog({ q, limit = 10 }) {
     const archiveRows = catalogSearch(db, ftsQuery, safeLimit)
     const itemRows = searchItemsDb(db, ftsQuery, safeLimit)
 
-    const toRecord = (type, r) => ({
-      source: `Groninger Archieven (${type})`,
-      type,
-      title: r.title,
-      archive_no: r.archive_no,
-      repository_code: r.repository_code,
-      creator: r.creator,
-      date_from: r.date_from,
-      date_to: r.date_to,
-      snippet: r.snippet,
-      handle: r.handle || null,
-      url: r.handle
-        || `https://www.groningerarchieven.nl/archieven?mivast=5&miadt=5&mizig=${r.archive_no}&miview=inv2`,
-    })
+    const toRecord = (kind, r) => {
+      const type = kind === 'item' && r.guid?.startsWith('mi-') ? 'index' : kind
+      return {
+        source: `Groninger Archieven (${type})`,
+        type,
+        title: r.title,
+        archive_no: r.archive_no,
+        repository_code: r.repository_code,
+        creator: r.creator,
+        date_from: r.date_from,
+        date_to: r.date_to,
+        snippet: r.snippet,
+        handle: r.handle || null,
+        url: r.handle
+          || `https://www.groningerarchieven.nl/archieven?mivast=5&miadt=5&mizig=${r.archive_no}&miview=inv2`,
+      }
+    }
 
     // Interleave so both kinds show up even when one has many hits
     const records = []

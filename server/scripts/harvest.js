@@ -324,6 +324,67 @@ function extractItemsFromEad(ead, archive_no, repository_code, datestamp, fetche
   return items
 }
 
+// oai_mi (MAIS "nadere toegangen"): one OAI record is a tree of typed MAIS records
+// (index -> document -> person). Every node becomes an `items` row; guid is
+// mi-<top>-<node> so a whole tree can be retired when the top record changes.
+const MI_SKIP_LABELS = new Set(['GUID', 'beginjaar', 'eindjaar'])
+
+function extractMiRecords(record, fetchedAt) {
+  const header = record.header || {}
+  const topGuid = textOf(header.identifier)
+  const datestamp = textOf(header.datestamp)
+  const top = record.metadata?.record
+  if (header['@status'] === 'deleted' || !top) return { topGuid, datestamp, isDeleted: true, rows: [] }
+
+  const rows = []
+  function walk(node, parent) {
+    const fields = {}
+    let bron = null
+    for (const it of asArray(node.recorditems?.item)) {
+      const label = it?.['@label'] || ''
+      if (!(label in fields)) fields[label] = textOf(it) || flattenText(it)
+    }
+    bron = textOf(node.recorditems?.bron) || flattenText(node.recorditems?.bron) || null
+    const type = node['@type'] || 'Record'
+    const title = fields[''] || `(${type})`
+    const year = s => (/^\d{4}$/.test(s || '') ? parseInt(s, 10) : null)
+    const guid = (fields.GUID || '').replace(/[{}-]/g, '') || `${parent?.guidTail || topGuid}.${rows.length}`
+    const details = Object.entries(fields)
+      .filter(([k, v]) => k && v && !MI_SKIP_LABELS.has(k))
+      .map(([k, v]) => `${k}: ${v}`)
+    const row = {
+      guid: `mi-${topGuid}-${guid}`.slice(0, 255),
+      handle: bron || parent?.handle || null,
+      archive_no: fields.Toegangsnummer || parent?.archive_no || 'mi',
+      repository_code: 'NL-GnGRA',
+      title: title.slice(0, 1000),
+      creator: null,
+      description: [type, ...details, ...(parent ? [`Uit: ${parent.context}`] : [])].join('\n').slice(0, 10_000),
+      date_from: year(fields.beginjaar) ?? parent?.date_from ?? null,
+      date_to: year(fields.eindjaar) ?? parent?.date_to ?? null,
+      datestamp,
+      fetched_at: fetchedAt,
+      is_deleted: 0,
+    }
+    rows.push(row)
+    const ctx = { ...row, guidTail: guid, context: parent ? `${parent.context} > ${title}` : title }
+    for (const child of asArray(node.record)) walk(child, ctx)
+  }
+  walk(top, null)
+  return { topGuid, datestamp, isDeleted: false, rows }
+}
+
+function makeMiStore(db, fetchedAt) {
+  const itemUpsert = makeItemUpsert(db)
+  const retire = db.prepare("UPDATE items SET is_deleted = 1, fetched_at = ? WHERE guid LIKE ? || '%'")
+  // retire the old tree first; the upsert revives the nodes that still exist
+  return db.transaction(({ topGuid, rows }) => {
+    const retired = retire.run(fetchedAt, `mi-${topGuid}-`).changes
+    for (const row of rows) itemUpsert(row)
+    return retired
+  })
+}
+
 async function harvest(args) {
   const db = args.dryRun ? null : openCatalogDb(args.dbPath || undefined)
   const upsert = db ? makeUpsert(db) : null
@@ -361,6 +422,8 @@ async function harvest(args) {
   const fetchedAt = new Date().toISOString()
   let itemUpsert = null
   if (db) itemUpsert = makeItemUpsert(db)
+  const isMi = args.prefix === 'oai_mi'
+  const miStore = db && isMi ? makeMiStore(db, fetchedAt) : null
 
   try {
     do {
@@ -394,6 +457,18 @@ async function harvest(args) {
       console.log(`Page ${pageNum}: ${records.length} records${completeListSize ? ` (total ${completeListSize})` : ''}`)
 
       for (const r of records) {
+        if (isMi) {
+          const tree = extractMiRecords(r, fetchedAt)
+          if (tree.datestamp && (!lastDatestamp || tree.datestamp > lastDatestamp)) lastDatestamp = tree.datestamp
+          seen++
+          if (miStore) {
+            const retired = miStore(tree)
+            if (tree.isDeleted) { if (retired) deleted++ }
+            else { retired ? updated++ : inserted++; itemsInserted += tree.rows.length }
+          }
+          if (args.limit && seen >= args.limit) { console.log(`Hit --limit ${args.limit}, stopping.`); break }
+          continue
+        }
         const rec = extractEadRecord(r, args.set, args.prefix, fetchedAt)
         if (!rec) continue
         if (rec.datestamp && (!lastDatestamp || rec.datestamp > lastDatestamp)) lastDatestamp = rec.datestamp
@@ -491,4 +566,4 @@ if (isMain) {
   })
 }
 
-export { harvest, extractEadRecord }
+export { harvest, extractEadRecord, extractMiRecords, xml as oaiXml }
