@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.6.1] - 2026-11-28
+### Fixed
+- `searchArchieCatalog` index results include `details` (the record's fields, max 800 chars), so the model sees e.g. destination and residence instead of a 12-word snippet
+- `handle` is only set for real `hdl.handle.net` links; index rows' MAIS page links stay in `url` and are no longer presented as persistent Handles
+
 ## [2.6.0] - 2026-11-28
 ### Added
 - Harvest of the nadere toegangen (`node server/scripts/harvest.js --prefix oai_mi`): prisoner registers, militia lists, voter and census lists, passports, refugee lists, estate inventories, charters, films and maps go into the catalog `items` table. `searchArchieCatalog` returns them as `type: "index"`; the system prompt says to search them next to AlleGroningers, which does not have them

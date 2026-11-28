@@ -428,7 +428,10 @@ async function searchArchieCatalog({ q, limit = 10 }) {
         date_from: r.date_from,
         date_to: r.date_to,
         snippet: r.snippet,
-        handle: r.handle || null,
+        // index rows are short label/value lists; the 12-word snippet drops the useful fields
+        ...(type === 'index' ? { details: r.description?.slice(0, 800) } : {}),
+        // index rows store a plain MAIS page link here; only hdl.handle.net is a persistent Handle
+        handle: r.handle?.includes('hdl.handle.net') ? r.handle : null,
         url: r.handle
           || `https://www.groningerarchieven.nl/archieven?mivast=5&miadt=5&mizig=${r.archive_no}&miview=inv2`,
       }
