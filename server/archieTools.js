@@ -65,11 +65,11 @@ export const toolDeclarations = [
         },
         deed_type: {
           type: 'string',
-          description: 'Type of record. Examples: "doop" (baptism), "huwelijk" (marriage), "overlijden" (death), "begraven" (burial).'
+          description: 'Type of record: "doop" (baptism), "huwelijk" (marriage), "overlijden" (death), "geboorte" (birth), "begraven" (burial). Applied as a keyword added to the full-text query.'
         },
         gemeente: {
           type: 'string',
-          description: 'Municipality filter, e.g. "Groningen", "Appingedam".'
+          description: 'Municipality, e.g. "Groningen", "Appingedam". Applied as a keyword added to the full-text query, so it also matches residence/place fields.'
         },
         rows: {
           type: 'number',
@@ -95,7 +95,7 @@ export const toolDeclarations = [
         },
         rows: {
           type: 'number',
-          description: 'Number of results to return. Default 5, max 20.'
+          description: 'Number of results to return. Default 5, max 8.'
         },
         start: {
           type: 'number',
@@ -185,7 +185,7 @@ export const toolDeclarations = [
         },
         rows: {
           type: 'number',
-          description: 'Number of results to return. Default 5, max 20.'
+          description: 'Number of results to return. Default 5, max 8.'
         },
         type: {
           type: 'string',
@@ -193,7 +193,7 @@ export const toolDeclarations = [
         },
         country: {
           type: 'string',
-          description: 'Filter by providing country code, e.g. "nl" for Netherlands, "de" for Germany.'
+          description: 'Filter by providing country: ISO code ("nl", "de", "fr") or English name ("Netherlands").'
         }
       },
       required: ['q']
@@ -201,10 +201,30 @@ export const toolDeclarations = [
   }
 ]
 
+const HTTP_TIMEOUT_MS = 10000
+const MAX_ROWS = 8
+
+// fetch + timeout + ok-check; throws Error with a short message (callers are wrapped by executeTool)
+async function getJson(url, init = {}) {
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), HTTP_TIMEOUT_MS)
+  try {
+    const response = await fetch(url, { ...init, signal: ctrl.signal })
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    return await response.json()
+  } catch (e) {
+    throw new Error(e.name === 'AbortError' ? `timeout after ${HTTP_TIMEOUT_MS / 1000}s` : e.message)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+const capRows = (rows, max = MAX_ROWS) => Math.max(1, Math.min(parseInt(rows, 10) || 5, max))
+
 // Shared helper: search via Tavily, optionally restricted to specific domains
 async function searchSite(q, includeDomains) {
   if (!TAVILY_API_KEY) {
-    return { error: 'Tavily API not configured (TAVILY_API_KEY missing).' }
+    return { error: 'Website search is not available right now. Do not retry this tool. Tell the user you could not check the website and refer them to https://www.groningerarchieven.nl for current information.' }
   }
 
   const monitor = recordSearchRequest()
@@ -220,22 +240,16 @@ async function searchSite(q, includeDomains) {
       body.include_domains = includeDomains
     }
 
-    const response = await fetch('https://api.tavily.com/search', {
+    const data = await getJson('https://api.tavily.com/search', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
     })
-    const data = await response.json()
-
-    if (!response.ok) {
-      console.error('[Tavily ERROR]', data)
-      return { error: `Tavily API error: ${data.message || response.status}` }
-    }
 
     const results = (data.results || []).map(item => ({
       title: item.title,
       url: item.url,
-      snippet: item.content
+      snippet: (item.content || '').slice(0, 400)
     }))
 
     if (results.length === 0) {
@@ -282,50 +296,62 @@ function applyFuzzy(q) {
     .join(' ')
 }
 
-async function searchOpenArch({ q, fuzzy }) {
+async function searchOpenArch({ q, fuzzy, rows = 8 }) {
   try {
-    const query = fuzzy ? applyFuzzy(q) : q
     const params = new URLSearchParams({
-      name: query,
+      name: fuzzy ? applyFuzzy(q) : q,
       lang: 'nl',
-      number_of_results: 10
+      number_show: capRows(rows)
     })
-    const url = `https://api.openarch.nl/1.0/search.json?${params}`
-    const response = await fetch(url)
-    const data = await response.json()
-
-    const records = (data.result || []).map(item => ({
-      source: 'OpenArch',
-      title: `${item.voornaam || ''} ${item.tussenvoegsel || ''} ${item.achternaam || ''}`.trim() || q,
-      date: item.datum,
-      deed_type: item.brontype,
-      municipality: item.plaats,
-      url: `https://www.openarch.nl/show.php?archive=${item.archive}&identifier=${item.identifier}`,
-      description: `${item.rol}: ${item.voornaam} ${item.achternaam}`
-    }))
-
-    return { records, total: data.number_of_results }
+    const data = await getJson(`https://api.openarch.nl/1.1/records/search.json?${params}`)
+    const records = (data.response?.docs || []).map(d => {
+      const e = d.eventdate
+      return {
+        source: 'OpenArch',
+        title: d.personname,
+        role: d.relationtype,
+        event: d.eventtype,
+        date: e?.year ? [e.year, e.month, e.day].filter(Boolean).join('-') : null,
+        place: Array.isArray(d.eventplace) ? d.eventplace.join(', ') : d.eventplace,
+        archive: d.archive_org || d.archive,
+        source_type: d.sourcetype,
+        url: d.url
+      }
+    })
+    return { records, total: data.response?.number_found }
   } catch (e) {
-    console.error('[OpenArch API ERROR]', e)
+    console.error('[OpenArch API ERROR]', e.message)
     return { error: `OpenArch API error: ${e.message}` }
   }
 }
 
+// The Memorix person API ignores filter params; it does full-text AND on q, so filters are appended as words.
+// OR groups include the pre-1811 church-record types (trouwakte, doopakte, begraafakte), else old records vanish.
+const MARRIAGE = '(huwelijksakte OR trouwakte OR contract)'
+const BIRTH = '(geboorteakte OR doopakte)'
+const DEATH = '(overlijdensakte OR begraafakte)'
+const DEED_WORDS = {
+  doop: 'doopakte', dopen: 'doopakte', baptism: 'doopakte',
+  huwelijk: MARRIAGE, trouw: MARRIAGE, marriage: MARRIAGE,
+  overlijden: DEATH, overlijdens: DEATH, death: DEATH,
+  geboorte: BIRTH, birth: BIRTH,
+  begraven: 'begraafakte', begrafenis: 'begraafakte', burial: 'begraafakte'
+}
+
 async function searchAlleGroningers({ q, fuzzy, deed_type, gemeente, rows = 5, start = 0 }) {
   try {
-    const query = fuzzy ? applyFuzzy(q) : q
+    let query = fuzzy ? applyFuzzy(q) : q
+    if (deed_type) query += ` ${DEED_WORDS[String(deed_type).toLowerCase()] || deed_type}`
+    if (gemeente) query += ` ${gemeente}`
     const params = new URLSearchParams({
       apiKey: GENEALOGY_API_KEY,
       q: query,
-      rows: Math.min(rows, 20),
+      rows: capRows(rows, 20),
       start
     })
-    if (deed_type) params.set('deed_type', deed_type)
-    if (gemeente) params.set('gemeente', gemeente)
 
     const url = `https://webservices.memorix.nl/genealogy/person?${params}`
-    const response = await fetch(url)
-    const data = await response.json()
+    const data = await getJson(url)
     const total = data.metadata?.pagination?.total
     const records = (data.person || []).map(p => {
       const handleRaw = p.handle || p.pid || p.persistent_id || p.metadata?.handle || p.metadata?.pid
@@ -346,13 +372,19 @@ async function searchAlleGroningers({ q, fuzzy, deed_type, gemeente, rows = 5, s
     })
     return { records, total }
   } catch (e) {
-    return { error: e.message }
+    return { error: `AlleGroningers API error: ${e.message}` }
   }
 }
 
 let _catalogDb = null
 function getCatalogDb() {
-  if (!_catalogDb) _catalogDb = openCatalogDb()
+  if (!_catalogDb) {
+    _catalogDb = openCatalogDb()
+    // openCatalogDb silently creates an empty DB at a wrong DATA_DIR; make that visible.
+    if (!_catalogDb.prepare('SELECT 1 FROM inventories LIMIT 1').get()) {
+      console.warn('[Archie] Catalog DB is empty: check DATA_DIR or run server/scripts/harvest.js')
+    }
+  }
   return _catalogDb
 }
 
@@ -384,45 +416,29 @@ async function searchArchieCatalog({ q, limit = 10 }) {
     const archiveRows = catalogSearch(db, ftsQuery, safeLimit)
     const itemRows = searchItemsDb(db, ftsQuery, safeLimit)
 
+    const toRecord = (type, r) => ({
+      source: `Groninger Archieven (${type})`,
+      type,
+      title: r.title,
+      archive_no: r.archive_no,
+      repository_code: r.repository_code,
+      creator: r.creator,
+      date_from: r.date_from,
+      date_to: r.date_to,
+      snippet: r.snippet,
+      handle: r.handle || null,
+      url: r.handle
+        || `https://www.groningerarchieven.nl/archieven?mivast=5&miadt=5&mizig=${r.archive_no}&miview=inv2`,
+    })
+
+    // Interleave so both kinds show up even when one has many hits
     const records = []
-
-    // Add archive records
-    for (const r of archiveRows) {
-      records.push({
-        source: 'Groninger Archieven (archive)',
-        type: 'archive',
-        title: r.title,
-        archive_no: r.archive_no,
-        repository_code: r.repository_code,
-        creator: r.creator,
-        date_from: r.date_from,
-        date_to: r.date_to,
-        snippet: r.snippet,
-        handle: r.handle || null,
-        url: r.handle
-          || `https://www.groningerarchieven.nl/archieven?mivast=5&miadt=5&mizig=${r.archive_no}&miview=inv2`,
-      })
+    for (let i = 0; i < safeLimit && records.length < safeLimit; i++) {
+      if (archiveRows[i]) records.push(toRecord('archive', archiveRows[i]))
+      if (itemRows[i] && records.length < safeLimit) records.push(toRecord('item', itemRows[i]))
     }
 
-    // Add item records
-    for (const r of itemRows) {
-      records.push({
-        source: 'Groninger Archieven (item)',
-        type: 'item',
-        title: r.title,
-        archive_no: r.archive_no,
-        repository_code: r.repository_code,
-        creator: r.creator,
-        date_from: r.date_from,
-        date_to: r.date_to,
-        snippet: r.snippet,
-        handle: r.handle || null,
-        url: r.handle
-          || `https://www.groningerarchieven.nl/archieven?mivast=5&miadt=5&mizig=${r.archive_no}&miview=inv2`,
-      })
-    }
-
-    return { records: records.slice(0, safeLimit), total: records.length, query: ftsQuery }
+    return { records, total: records.length, query: ftsQuery }
   } catch (e) {
     console.error('[archieCatalog ERROR]', e)
     return { error: `Catalog search failed: ${e.message}` }
@@ -434,15 +450,14 @@ async function searchBeeldbank({ q, rows = 5, start = 0, from_date, to_date }) {
     const params = new URLSearchParams({
       apiKey: BEELDBANK_API_KEY,
       q,
-      rows: Math.min(rows, 20),
+      rows: capRows(rows),
       start
     })
     if (from_date) params.set('from_date', from_date)
     if (to_date) params.set('to_date', to_date)
 
     const url = `https://webservices.memorix.nl/mediabank/media?${params}`
-    const response = await fetch(url)
-    const data = await response.json()
+    const data = await getJson(url)
     const total = data.metadata?.pagination?.total
     const records = (data.media || []).map(item => {
       const date = Array.isArray(item.metadata)
@@ -461,16 +476,23 @@ async function searchBeeldbank({ q, rows = 5, start = 0, from_date, to_date }) {
         title: item.title || 'Afbeelding',
         date,
         creator,
-        description: item.description,
-        thumbnail: item.asset?.[0]?.thumb?.small,
+        description: item.description ? String(item.description).slice(0, 300) : undefined,
         url: handle || `https://www.beeldbankgroningen.nl/beelden/detail/${item.id}`,
-        handle: handle || null
+        handle: handle || null,
+        thumbnail: item.asset?.[0]?.thumb?.small // the client renders an image grid from this
       }
     })
     return { records, total }
   } catch (e) {
-    return { error: e.message }
+    return { error: `Beeldbank API error: ${e.message}` }
   }
+}
+
+// Europeana's COUNTRY facet wants English names, not ISO codes
+const EUROPEANA_COUNTRIES = {
+  nl: 'Netherlands', de: 'Germany', fr: 'France', be: 'Belgium', it: 'Italy', es: 'Spain',
+  gb: 'United Kingdom', uk: 'United Kingdom', at: 'Austria', dk: 'Denmark', se: 'Sweden',
+  no: 'Norway', fi: 'Finland', pl: 'Poland', pt: 'Portugal', ch: 'Switzerland', ie: 'Ireland'
 }
 
 async function searchEuropeana({ q, rows = 5, type, country }) {
@@ -478,20 +500,14 @@ async function searchEuropeana({ q, rows = 5, type, country }) {
     const params = new URLSearchParams({
       wskey: EUROPEANA_API_KEY,
       query: q,
-      rows: Math.min(rows, 20),
+      rows: capRows(rows),
       profile: 'standard'
     })
     if (type) params.append('qf', `TYPE:${type}`)
-    if (country) params.append('qf', `COUNTRY:${country}`)
+    if (country) params.append('qf', `COUNTRY:${EUROPEANA_COUNTRIES[String(country).toLowerCase()] || country}`)
 
     const url = `https://api.europeana.eu/record/v2/search.json?${params}`
-    const response = await fetch(url)
-    const data = await response.json()
-
-    if (!response.ok) {
-      console.error('[Europeana ERROR]', data)
-      return { error: `Europeana API error: ${data.error || response.status}` }
-    }
+    const data = await getJson(url)
 
     const records = (data.items || []).map(item => ({
       source: 'Europeana',
@@ -501,19 +517,27 @@ async function searchEuropeana({ q, rows = 5, type, country }) {
       type: item.type,
       institution: Array.isArray(item.dataProvider) ? item.dataProvider[0] : item.dataProvider,
       country: Array.isArray(item.country) ? item.country[0] : item.country,
-      description: Array.isArray(item.dcDescription) ? item.dcDescription[0] : item.dcDescription,
-      thumbnail: item.edmPreview?.[0] || null,
-      url: `https://www.europeana.eu/item${item.id}`
+      description: String((Array.isArray(item.dcDescription) ? item.dcDescription[0] : item.dcDescription) || '').slice(0, 300) || undefined,
+      url: `https://www.europeana.eu/item${item.id}`,
+      thumbnail: item.edmPreview?.[0] || null
     }))
 
     return { records, total: data.totalResults }
   } catch (e) {
-    console.error('[Europeana FETCH ERROR]', e)
+    console.error('[Europeana ERROR]', e.message)
     return { error: `Europeana API error: ${e.message}` }
   }
 }
 
-export async function executeTool(name, args) {
+export async function executeTool(name, args = {}) {
+  try {
+    return await dispatchTool(name, args || {})
+  } catch (e) {
+    return { error: `Tool ${name} failed: ${e.message}` }
+  }
+}
+
+async function dispatchTool(name, args) {
   switch (name) {
     case 'searchArchieCatalog': return searchArchieCatalog(args)
     case 'searchGroningerarchieven': return searchGroningerarchieven(args)

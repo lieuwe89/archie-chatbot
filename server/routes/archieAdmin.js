@@ -76,7 +76,8 @@ function loginPage(error = '') {
 }
 
 function settingsPage() {
-  const provider = process.env.LLM_PROVIDER || 'gemini'
+  const provider = process.env.LLM_PROVIDER || 'openrouter'
+  const model = process.env.LLM_MODEL || ''
   const geminiKey = process.env.GEMINI_API_KEY || ''
   const claudeKey = process.env.CLAUDE_API_KEY || ''
   const openrouterKey = process.env.OPENROUTER_API_KEY || ''
@@ -131,6 +132,12 @@ function settingsPage() {
           <option value="openrouter" ${provider === 'openrouter' ? 'selected' : ''}>OpenRouter</option>
         </select>
         <div class="provider-info">Currently active: <strong>${provider}</strong></div>
+      </div>
+
+      <div class="setting-group">
+        <label for="llm-model">Model(s)</label>
+        <input id="llm-model" name="llm_model" value="${escapeHtml(model)}" placeholder="Leave empty for the provider default" style="width:100%">
+        <div class="provider-info">Comma-separated; later models are fallbacks on rate limits or errors.</div>
       </div>
 
       <div class="setting-group">
@@ -344,7 +351,7 @@ router.get('/settings', requireAdmin, (req, res) => {
 
 // POST /settings — save provider and API keys
 router.post('/settings', requireAdmin, express.urlencoded({ extended: false }), async (req, res) => {
-  const { provider, gemini_api_key, claude_api_key, openrouter_api_key } = req.body
+  const { provider, llm_model, gemini_api_key, claude_api_key, openrouter_api_key } = req.body
 
   if (!provider) {
     return res.send(settingsPage())
@@ -358,7 +365,7 @@ router.post('/settings', requireAdmin, express.urlencoded({ extended: false }), 
 
     const __filename = fileURLToPath(import.meta.url)
     const __dirname = dirname(__filename)
-    const envPath = path.join(__dirname, '../.env')
+    const envPath = path.join(__dirname, '../../.env') // repo root, the file index.js loads
 
     // Read current .env
     let envContent = ''
@@ -381,6 +388,8 @@ router.post('/settings', requireAdmin, express.urlencoded({ extended: false }), 
 
     // Update with new values
     envMap.set('LLM_PROVIDER', provider.trim())
+    if (llm_model?.trim()) envMap.set('LLM_MODEL', llm_model.replace(/[\r\n]/g, '').trim())
+    else envMap.delete('LLM_MODEL')
 
     if (gemini_api_key?.trim()) {
       envMap.set('GEMINI_API_KEY', gemini_api_key.trim())
@@ -401,6 +410,8 @@ router.post('/settings', requireAdmin, express.urlencoded({ extended: false }), 
 
     // Update process.env
     process.env.LLM_PROVIDER = provider.trim()
+    if (llm_model?.trim()) process.env.LLM_MODEL = llm_model.replace(/[\r\n]/g, '').trim()
+    else delete process.env.LLM_MODEL
     if (gemini_api_key?.trim()) process.env.GEMINI_API_KEY = gemini_api_key.trim()
     if (claude_api_key?.trim()) process.env.CLAUDE_API_KEY = claude_api_key.trim()
     if (openrouter_api_key?.trim()) process.env.OPENROUTER_API_KEY = openrouter_api_key.trim()

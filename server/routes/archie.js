@@ -4,14 +4,17 @@ import { initializeLLMProvider, getProviderName } from '../llm-factory.js'
 import { getOrCreate, update } from '../archieSession.js'
 import { toolDeclarations, executeTool } from '../archieTools.js'
 import { retrieve } from '../archieRag.js'
+import { runChat } from '../archieChat.js'
+import { toOpenAITools } from '../providers/openaiCompat.js'
 
 const router = express.Router()
+const openAITools = toOpenAITools(toolDeclarations)
 
 let llmProvider = null
 
 export async function reinitializeLLMProvider() {
   try {
-    const providerName = getProviderName(process.env.LLM_PROVIDER || 'gemini')
+    const providerName = getProviderName(process.env.LLM_PROVIDER)
     const apiKeyEnvVar = `${providerName.toUpperCase()}_API_KEY`
     const apiKey = process.env[apiKeyEnvVar]
 
@@ -32,7 +35,7 @@ export async function reinitializeLLMProvider() {
 // Delay initialization to ensure env vars are loaded
 setTimeout(reinitializeLLMProvider, 100)
 
-const SYSTEM_INSTRUCTION_BASE = `You are Archie, the digital archivist for the Groninger Archieven.
+export const SYSTEM_INSTRUCTION_BASE = `You are Archie, the digital archivist for the Groninger Archieven.
 You help users — both casual visitors and serious researchers — find genealogical records and archival materials.
 Use the provided search tools. Search multiple times with different parameters if needed to answer the question thoroughly.
 Think step by step. When results are sparse, try alternative spellings or broader queries.
@@ -55,17 +58,45 @@ Web search tools are powered by Tavily and are strictly limited to the following
 - For genealogical searches (AlleGroningers, OpenArch), if an exact name search yields no results, try setting fuzzy: true or use wildcards yourself (e.g. "Pieters*" or "Vri?s").
 - If a specific name search (e.g. "Full Name") yields no results, try broader variations (e.g. "Last Name") or split the name into separate keywords.
 - If no results answer the question, say clearly you could not find that information. Do NOT fall back on general knowledge or other sources.
+- Never state opening hours, addresses, phone numbers, e-mail addresses, prices, archive numbers or URLs unless a tool result in this conversation contains them verbatim.
+- Do not repeat a search that returned an error saying it is unavailable.
 - Always cite the exact URL(s) where you found the answer.
 - Research guides (onderzoeksgidsen) are available in the internal knowledge base, but if you cannot find what you need there, feel free to use searchGroningerarchieven.
 - When the user asks about upcoming or future activities, events, or programmes, only show items whose date is strictly after today's date. Never list activities that have already taken place.`
 
+// Per-IP limit: the endpoint is public and every turn spends free-model and Tavily quota.
+// shortcut: in-memory, resets on restart and is per-process; fine for the single VPS instance.
+const RATE_WINDOW_MS = 10 * 60 * 1000
+const RATE_MAX = Number(process.env.ARCHIE_RATE_LIMIT || 30)
+const hits = new Map()
+function rateLimited(ip) {
+  const now = Date.now()
+  const recent = (hits.get(ip) || []).filter(t => now - t < RATE_WINDOW_MS)
+  if (recent.length >= RATE_MAX) {
+    hits.set(ip, recent) // rejected hits are not recorded, so the array stays bounded
+    return true
+  }
+  recent.push(now)
+  hits.set(ip, recent)
+  if (hits.size > 10_000) {
+    for (const [key, ts] of hits) if (now - ts.at(-1) >= RATE_WINDOW_MS) hits.delete(key)
+  }
+  return false
+}
+
 router.post('/chat', async (req, res) => {
   const { message, sessionId } = req.body
-  if (!message || !sessionId) {
+  if (typeof message !== 'string' || !message.trim() || typeof sessionId !== 'string' || !sessionId) {
     return res.status(400).json({ error: 'message and sessionId are required' })
   }
+  if (message.length > 4000) {
+    return res.status(400).json({ error: 'Bericht is te lang (max 4000 tekens).' })
+  }
+  if (rateLimited(req.ip)) {
+    return res.status(429).json({ error: 'Te veel vragen in korte tijd. Probeer het over een paar minuten opnieuw.' })
+  }
   if (!llmProvider) {
-    const provider = getProviderName(process.env.LLM_PROVIDER || 'gemini')
+    const provider = getProviderName(process.env.LLM_PROVIDER)
     return res.status(503).json({ error: `${provider.toUpperCase()}_API_KEY not configured` })
   }
 
@@ -83,60 +114,16 @@ router.post('/chat', async (req, res) => {
 
     const systemInstruction = SYSTEM_INSTRUCTION_BASE + ragSection + dateContext + `\n\nFor questions about current events, opening hours for specific dates, or any information that might change over time, ALWAYS prioritize using the search tools over the provided Archive Knowledge chunks.`
 
-    // Convert session.contents to normalized message format
-    const messages = (session.contents || []).map(content => {
-      if (typeof content === 'string') {
-        return { role: 'user', content }
-      }
-      if (content.role) {
-        return content
-      }
-      return { role: 'user', content: JSON.stringify(content) }
+    // History holds only user/assistant text turns; raw tool traffic stays within one turn.
+    const { reply, toolCalls: allToolCalls, model, history } = await runChat({
+      provider: llmProvider,
+      tools: openAITools,
+      executeTool,
+      systemInstruction,
+      history: session.contents || [],
+      message
     })
-
-    // Add current user message
-    messages.push({ role: 'user', content: message })
-
-    // Get initial response from provider
-    let response = await llmProvider.chat(messages, toolDeclarations, systemInstruction)
-    let reply = response.text || ''
-    const allToolCalls = []
-
-    // Tool execution loop
-    let currentMessages = [...messages]
-    while (response.toolCalls?.length > 0) {
-      // Execute all tool calls in parallel
-      const toolResults = await Promise.all(
-        response.toolCalls.map(async tc => ({
-          name: tc.name,
-          args: tc.args,
-          toolUseId: tc.toolUseId,
-          result: await executeTool(tc.name, tc.args)
-        }))
-      )
-
-      // Track all tool calls for response
-      allToolCalls.push(...toolResults)
-
-      // Add assistant response to messages (with tool_calls if any)
-      const assistantMsg = {
-        role: 'assistant',
-        content: reply
-      }
-      if (llmProvider.lastAssistantMessage?.tool_calls?.length > 0) {
-        assistantMsg.tool_calls = llmProvider.lastAssistantMessage.tool_calls
-      }
-      currentMessages.push(assistantMsg)
-
-      // Add tool results to messages
-      for (const toolResult of toolResults) {
-        currentMessages.push(llmProvider.formatToolResponse(toolResult.name, toolResult.result))
-      }
-
-      // Get next response
-      response = await llmProvider.chat(currentMessages, toolDeclarations, systemInstruction)
-      reply = response.text || ''
-    }
+    update(sessionId, history)
 
     // Surface Tavily quota warning if any Tavily-backed tool call was near the daily limit
     const TAVILY_TOOLS = new Set([
@@ -147,17 +134,16 @@ router.post('/chat', async (req, res) => {
     ])
     const cseWarning = allToolCalls.some(t => TAVILY_TOOLS.has(t.name) && t.result?.nearDailyLimit)
 
-    // Persist updated messages
-    const normalizedMessages = currentMessages.map(m => ({
-      role: m.role,
-      parts: [{ text: typeof m.content === 'string' ? m.content : JSON.stringify(m.content) }]
-    }))
-    update(sessionId, normalizedMessages)
-
-    res.json({ reply, toolCalls: allToolCalls.map(tc => ({ name: tc.name, args: tc.args, result: tc.result })), cseWarning, sessionId })
+    res.json({ reply, toolCalls: allToolCalls, cseWarning, sessionId, model })
   } catch (error) {
     console.error('Archie Chat Error:', error)
-    res.status(500).json({ error: 'Internal Server Error', details: error.message })
+    const busy = error?.status === 429 || error?.status >= 500
+    res.status(busy ? 503 : 500).json({
+      error: busy
+        ? 'Het taalmodel is op dit moment overbelast. Probeer het over een minuut opnieuw.'
+        : 'Er ging iets mis bij het beantwoorden van je vraag.',
+      details: error.message
+    })
   }
 })
 

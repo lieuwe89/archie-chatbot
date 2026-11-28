@@ -281,7 +281,7 @@ export function searchItems(db, query, limit = 10) {
   return db.prepare(`
     SELECT i.guid, i.handle, i.archive_no, i.repository_code,
            i.title, i.creator, i.description, i.date_from, i.date_to,
-           snippet(items_fts, 2, '«', '»', '…', 12) AS snippet,
+           snippet(items_fts, 1, '«', '»', '…', 12) AS snippet,
            bm25(items_fts) AS rank
       FROM items_fts
       JOIN items i ON i.rowid = items_fts.rowid

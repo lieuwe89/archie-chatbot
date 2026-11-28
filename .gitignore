@@ -125,6 +125,7 @@ test-*.html
 test-*.js
 test-*.jsx
 *.test.js
+!server/*.test.js
 *.test.jsx
 *.spec.js
 *.spec.jsx

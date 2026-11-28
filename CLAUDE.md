@@ -2,7 +2,7 @@
 
 AI chatbot for the Groninger Archieven. Live at `playground.lieuwejongsma.nl/archie`.
 
-**Stack:** React + Vite + Tailwind (client) · Node.js/Express + better-sqlite3 + LanceDB (server) · `bcrypt` + `jsonwebtoken` auth · multi-provider LLM abstraction (Gemini / Claude / OpenRouter) under `server/providers/`.
+**Stack:** React + Vite + Tailwind (client) · Node.js/Express + better-sqlite3 + LanceDB (server) · `bcrypt` + `jsonwebtoken` auth · one stateless OpenAI-compatible LLM provider (`server/providers/openaiCompat.js`; `LLM_PROVIDER` = openrouter | gemini | claude, `LLM_MODEL` = comma-separated model list, later ones are fallbacks on 429/5xx). Default: free OpenRouter models. The tool loop lives in `server/archieChat.js` (`runChat`, tested by `npm test`).
 
 **Node 20.19.3** (`.nvmrc`): `better-sqlite3@12` does not compile against Node 25, so always run `eval "$(fnm env)"; fnm use 20.19.3` before scripts. Commands: `npm run dev` (server + client), `npm run build`, `npm start`.
 

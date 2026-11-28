@@ -42,7 +42,11 @@ export const api = {
     chat: (message, sessionId) => authenticatedFetch('/api/archie/chat', {
       method: 'POST',
       body: JSON.stringify({ message, sessionId }),
-    }).then(res => res.json()),
+    }).then(async res => {
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`)
+      return data
+    }),
   },
   
   // Protected endpoints

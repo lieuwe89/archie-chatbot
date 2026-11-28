@@ -1,34 +1,14 @@
-import { GeminiProvider } from './providers/gemini.js'
-import { ClaudeProvider } from './providers/claude.js'
-import { OpenRouterProvider } from './providers/openrouter.js'
+import { OpenAICompatProvider, PRESETS } from './providers/openaiCompat.js'
 
 export async function initializeLLMProvider(providerName, apiKey) {
-  const normalizedName = (providerName || 'gemini').toLowerCase()
-
-  let provider
-  switch (normalizedName) {
-    case 'gemini':
-      provider = new GeminiProvider(apiKey)
-      break
-    case 'claude':
-      provider = new ClaudeProvider(apiKey)
-      break
-    case 'openrouter':
-      provider = new OpenRouterProvider(apiKey)
-      break
-    default:
-      throw new Error(`Unknown LLM provider: ${providerName}. Supported: gemini, claude, openrouter`)
-  }
-
-  await provider.initialize()
-  return provider
+  // LLM_MODEL: optional comma-separated list; later entries are fallbacks on 429/5xx.
+  return new OpenAICompatProvider(getProviderName(providerName), apiKey, { models: process.env.LLM_MODEL })
 }
 
 export function getProviderName(providerName) {
-  const normalized = (providerName || 'gemini').toLowerCase()
-  const validProviders = ['gemini', 'claude', 'openrouter']
-  if (!validProviders.includes(normalized)) {
-    throw new Error(`Unknown provider: ${providerName}`)
+  const normalized = (providerName || 'openrouter').toLowerCase()
+  if (!PRESETS[normalized]) {
+    throw new Error(`Unknown provider: ${providerName}. Supported: ${Object.keys(PRESETS).join(', ')}`)
   }
   return normalized
 }

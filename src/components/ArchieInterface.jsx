@@ -109,7 +109,7 @@ const ArchieInterface = () => {
       console.error('Archie Chat Error:', error)
       setMessages(prev => [...prev, {
         type: 'assistant',
-        content: t('archie.errorMessage'),
+        content: error?.message ? `${t('archie.errorMessage')} (${error.message})` : t('archie.errorMessage'),
         timestamp: new Date(),
         toolCalls: []
       }])

@@ -1,6 +1,6 @@
 {
   "name": "archie-chatbot",
-  "version": "2.4.1",
+  "version": "2.5.0",
   "description": "AI chatbot for the Groninger Archieven",
   "type": "module",
   "main": "server/index.js",
@@ -10,7 +10,8 @@
     "client": "vite --host",
     "build": "vite build",
     "preview": "vite preview",
-    "start": "npm run build && npm run server"
+    "start": "npm run build && npm run server",
+    "test": "node --test server/*.test.js"
   },
   "keywords": [
     "archie",

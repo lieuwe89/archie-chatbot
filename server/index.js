@@ -25,6 +25,8 @@ let archieAdminRoutes, archieRoutes, authRoutes, initializeDatabase, userDb, db;
 const app = express();
 const server = http.createServer(app);
 
+// One proxy hop (Caddy) in front, so req.ip is the visitor's address for rate limiting.
+app.set('trust proxy', 1);
 app.use(cors());
 app.use(express.json());
 

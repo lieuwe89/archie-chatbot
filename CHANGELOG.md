@@ -1,5 +1,24 @@
 # Changelog
 
+## [2.5.0] - 2026-11-28
+### Fixed
+- Tool-calling loop: tool results are now paired with their call id, so models see their own searches (broken for all providers before). Moved to `server/archieChat.js` (`runChat`) with a 6-step cap, a 90 s turn budget, a final no-tools answer step, duplicate-search guard and a fallback for tool calls written as text
+- Multi-turn chat: session history now stores user/assistant text (`{role, content}`) including the final reply; every second turn used to send empty messages
+- `searchOpenArch` uses the current Open Archieven API (`/1.1/records/search.json`)
+- `searchAlleGroningers` deed type filter works (keywords in the full-text query, with pre-1811 types: trouwakte, doopakte, begraafakte)
+- Europeana country filter maps ISO codes to names; catalog item snippets use the description column; catalog results mix archives and items
+- Chat errors now show the server message instead of "no response"
+- Admin settings write the repo-root `.env` that the server loads
+
+### Changed
+- One stateless OpenAI-compatible provider (`server/providers/openaiCompat.js`) replaces the Gemini/Claude/OpenRouter classes. Default: free OpenRouter models `nemotron-3.5-super-vl`, `nemotron-3-ultra`, `gemma-4-26b` with automatic fallback; `LLM_MODEL` (also in admin settings) overrides
+- HTTP tools have a 10 s timeout and never throw; Beeldbank/Europeana rows capped at 8
+- System prompt forbids stating opening hours, addresses, phone numbers or URLs no tool returned
+
+### Added
+- Per-IP rate limit on `/api/archie/chat` (`ARCHIE_RATE_LIMIT`, default 30 per 10 min); `trust proxy` for Caddy
+- `npm test` (node:test) for the chat loop and model fallback
+
 ## [2.4.1] - 2026-07-10
 ### Removed
 - Stale Fly.io artifacts after the July 2026 Contabo VPS migration: `fly.toml`, `.github/workflows/deploy.yml` (Fly deploy workflow), and `archie-redis-fly/` (Redis dropped; SQLite session store used instead)
