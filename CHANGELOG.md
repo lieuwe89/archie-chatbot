@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.6.4] - 2026-11-29
+### Added
+- `server/routes.test.js`: `npm test` loads every route in a child process, so a route that fails to load (like 2.6.2) fails the tests
+
 ## [2.6.3] - 2026-11-28
 ### Fixed
 - Server failed to start in 2.6.2: backticks inside the system-prompt template literal
