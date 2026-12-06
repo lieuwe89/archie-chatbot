@@ -43,6 +43,14 @@ jobs:
           cache-to: type=gha,mode=max
           platforms: linux/amd64
 
+      # Joins the tailnet for this job only: SSH on the VPS is reachable through Tailscale, not the public internet.
+      - name: Tailscale
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
       - name: SSH deploy
         uses: appleboy/ssh-action@v1
         with:
