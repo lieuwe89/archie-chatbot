@@ -30,7 +30,7 @@ const LanguageToggle = () => {
   return (
     <button
       onClick={toggle}
-      className="ml-auto text-xs font-semibold px-2.5 py-1 rounded-md border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+      className="ml-auto text-xs font-bold uppercase tracking-wide px-3 py-1.5 bg-ga-pink text-ga-purple hover:bg-white transition-colors"
       title={t('language.switchTo')}
     >
       {t('language.switchTo')}
@@ -119,15 +119,15 @@ const ArchieInterface = () => {
   }
 
   return (
-    <div className="flex flex-col h-full bg-gray-50 dark:bg-gray-950">
+    <div className="flex flex-col h-full bg-muted/40 dark:bg-background">
       {/* Header */}
-      <div className="flex items-center px-6 py-4 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 shadow-sm">
-        <div className="p-2 bg-amber-100 dark:bg-amber-900/30 rounded-lg mr-3">
-          <History className="w-6 h-6 text-amber-600 dark:text-amber-400" />
+      <div className="flex items-center px-6 py-4 bg-ga-purple text-white">
+        <div className="w-11 h-11 rounded-full bg-ga-pink flex items-center justify-center mr-3 shrink-0">
+          <History className="w-6 h-6 text-ga-purple" />
         </div>
         <div>
-          <h1 className="text-xl font-bold text-gray-900 dark:text-white leading-none">{t('archie.title')}</h1>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{t('archie.subtitle')}</p>
+          <h1 className="text-2xl font-bold uppercase tracking-wide leading-none">{t('archie.title')}</h1>
+          <p className="text-xs text-white/80 mt-1">{t('archie.subtitle')}</p>
         </div>
         <LanguageToggle />
       </div>
@@ -136,18 +136,18 @@ const ArchieInterface = () => {
       <div className="flex-1 overflow-y-auto p-4 space-y-6">
         {messages.map((msg, idx) => (
           <div key={idx} className={`flex ${msg.type === 'user' ? 'justify-end' : 'justify-start'}`}>
-            <div className={`max-w-[85%] sm:max-w-2xl rounded-2xl p-4 shadow-sm ${
+            <div className={`max-w-[85%] sm:max-w-2xl p-4 ${
               msg.type === 'user'
-                ? 'bg-blue-600 text-white rounded-br-none'
-                : 'bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 border border-gray-200 dark:border-gray-800 rounded-bl-none'
+                ? 'bg-primary text-primary-foreground'
+                : 'bg-card text-card-foreground border-l-4 border-ga-pink shadow-sm'
             }`}>
               {msg.toolCalls?.length > 0 && <ToolCallList toolCalls={msg.toolCalls} />}
               {msg.type === 'assistant' ? (
                 <div className="text-sm leading-relaxed prose prose-sm dark:prose-invert max-w-none
                   prose-p:my-0.5 prose-p:leading-relaxed
-                  prose-a:text-blue-600 dark:prose-a:text-blue-400 prose-a:no-underline hover:prose-a:underline
-                  prose-headings:text-gray-900 dark:prose-headings:text-gray-100
-                  prose-strong:text-gray-900 dark:prose-strong:text-gray-100
+                  prose-a:text-primary prose-a:font-semibold prose-a:underline prose-a:decoration-ga-pink prose-a:decoration-2 prose-a:underline-offset-2 hover:prose-a:bg-ga-pink hover:prose-a:text-ga-purple
+                  prose-headings:text-primary prose-headings:uppercase
+                  prose-strong:text-foreground
                   prose-li:my-0">
                   <ReactMarkdown
                     remarkPlugins={[remarkGfm]}
@@ -172,9 +172,9 @@ const ArchieInterface = () => {
 
         {isLoading && (
           <div className="flex justify-start">
-            <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl rounded-bl-none p-4 shadow-sm flex items-center space-x-2">
-              <Loader2 className="w-4 h-4 animate-spin text-amber-500" />
-              <span className="text-sm text-gray-500">{t('archie.searchingVaults')}</span>
+            <div className="bg-card border-l-4 border-ga-pink p-4 shadow-sm flex items-center space-x-2">
+              <Loader2 className="w-4 h-4 animate-spin text-primary" />
+              <span className="text-sm text-muted-foreground">{t('archie.searchingVaults')}</span>
             </div>
           </div>
         )}
@@ -182,25 +182,25 @@ const ArchieInterface = () => {
       </div>
 
       {/* Input Area */}
-      <div className="p-4 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800">
+      <div className="p-4 bg-card border-t border-border">
         <form onSubmit={handleSubmit} className="max-w-4xl mx-auto relative">
           <input
             type="text"
             value={input}
             onChange={e => setInput(e.target.value)}
             placeholder={t('archie.placeholder')}
-            className="w-full pl-4 pr-12 py-3 bg-gray-100 dark:bg-gray-800 border-none rounded-xl focus:ring-2 focus:ring-amber-500 dark:text-white"
+            className="w-full pl-4 pr-14 py-3 bg-background text-foreground border border-input focus:border-primary focus:ring-2 focus:ring-primary"
             disabled={isLoading}
           />
           <button
             type="submit"
             disabled={isLoading || !input.trim()}
-            className="absolute right-2 top-1/2 -translate-y-1/2 p-2 bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white rounded-lg transition-colors"
+            className="absolute right-1 top-1/2 -translate-y-1/2 p-2.5 bg-primary hover:bg-ga-purple-dark disabled:opacity-50 text-primary-foreground transition-colors"
           >
             {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Send className="w-5 h-5" />}
           </button>
         </form>
-        <p className="text-[10px] text-center text-gray-400 mt-2">
+        <p className="text-[11px] text-center text-muted-foreground mt-2">
           {t('archie.tip')}
         </p>
       </div>
@@ -226,10 +226,10 @@ const ToolCallList = ({ toolCalls }) => {
   }[name] || t('archie.calledTool', { name }))
 
   return (
-    <div className="mb-3 border border-amber-200 dark:border-amber-800 rounded-lg overflow-hidden">
+    <div className="mb-3 border border-ga-pink overflow-hidden">
       <button
         onClick={() => setExpanded(e => !e)}
-        className="w-full flex items-center justify-between px-3 py-2 bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 text-xs font-medium hover:bg-amber-100 dark:hover:bg-amber-900/30 transition-colors"
+        className="w-full flex items-center justify-between px-3 py-2 bg-ga-pink text-ga-purple text-xs font-semibold hover:bg-ga-pink/80 transition-colors"
       >
         <span className="flex items-center gap-1.5">
           <Search className="w-3 h-3" />
@@ -238,11 +238,11 @@ const ToolCallList = ({ toolCalls }) => {
         {expanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
       </button>
       {expanded && (
-        <div className="divide-y divide-amber-100 dark:divide-amber-900/30">
+        <div className="divide-y divide-border">
           {toolCalls.map((tc, i) => (
-            <div key={i} className="px-3 py-2 bg-white dark:bg-gray-800/50">
-              <p className="text-xs font-medium text-gray-700 dark:text-gray-300">{labelFor(tc.name)}</p>
-              <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 font-mono">
+            <div key={i} className="px-3 py-2 bg-card">
+              <p className="text-xs font-semibold text-foreground">{labelFor(tc.name)}</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5 font-mono">
                 {JSON.stringify(tc.args)}
               </p>
               {Array.isArray(tc.result?.records) && tc.result.records.length > 0 && (
@@ -250,21 +250,21 @@ const ToolCallList = ({ toolCalls }) => {
                   {tc.result.records.map((item, j) => (
                     item.thumbnail ? (
                       <a key={j} href={item.url} target="_blank" rel="noopener noreferrer"
-                        className="flex items-start gap-2 p-1 rounded hover:bg-amber-50 dark:hover:bg-amber-900/20 transition-colors">
+                        className="flex items-start gap-2 p-1 hover:bg-accent transition-colors">
                         <img src={item.thumbnail} alt={item.title}
-                          className="w-14 h-14 object-cover rounded shrink-0 bg-gray-100 dark:bg-gray-700" />
+                          className="w-14 h-14 object-cover shrink-0 bg-muted" />
                         <div className="flex-1 min-w-0">
-                          <p className="text-[11px] font-medium text-gray-700 dark:text-gray-300 line-clamp-2">{item.title}</p>
-                          {item.date && <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-0.5">{item.date}</p>}
-                          {item.creator && <p className="text-[10px] text-gray-400 dark:text-gray-500">{item.creator}</p>}
+                          <p className="text-[11px] font-semibold text-foreground line-clamp-2">{item.title}</p>
+                          {item.date && <p className="text-[10px] text-muted-foreground mt-0.5">{item.date}</p>}
+                          {item.creator && <p className="text-[10px] text-muted-foreground">{item.creator}</p>}
                         </div>
-                        <ExternalLink className="w-3 h-3 text-blue-400 shrink-0 mt-0.5" />
+                        <ExternalLink className="w-3 h-3 text-primary shrink-0 mt-0.5" />
                       </a>
                     ) : (
                       <div key={j} className="flex items-center justify-between text-[11px]">
-                        <span className="text-gray-600 dark:text-gray-400 truncate pr-2">{item.title}</span>
+                        <span className="text-muted-foreground truncate pr-2">{item.title}</span>
                         {item.url && (
-                          <a href={item.url} target="_blank" rel="noopener noreferrer" className="text-blue-500 hover:text-blue-600 shrink-0">
+                          <a href={item.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:text-ga-purple-dark shrink-0">
                             <ExternalLink className="w-3 h-3" />
                           </a>
                         )}

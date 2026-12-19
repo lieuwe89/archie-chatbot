@@ -14,7 +14,17 @@ export default {
       },
     },
     extend: {
+      fontFamily: {
+        sans: ['"Roboto Condensed"', 'Roboto', 'sans-serif'],
+      },
       colors: {
+        // Groninger Archieven huisstijl (groningerarchieven.nl)
+        ga: {
+          purple: '#4f00a8',
+          'purple-dark': '#3d0082',
+          pink: '#ffc9d8',
+          grey: '#4b4b4b',
+        },
         gemini: {
           50: '#f0fdfa',
           100: '#ccfbf1',
