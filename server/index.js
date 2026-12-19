@@ -65,6 +65,10 @@ async function startServer() {
 
     app.use(express.static(path.join(__dirname, '../dist'), { redirect: true }));
 
+    // A missing hashed bundle must 404, not fall through to index.html:
+    // HTML served as a JS module leaves a blank page.
+    app.get('/assets/*', (req, res) => res.status(404).end());
+
     app.get('*', (req, res, next) => {
       if (req.url.startsWith('/api') || req.url.startsWith('/admin')) return next();
       res.sendFile(path.join(__dirname, '../dist/index.html'));

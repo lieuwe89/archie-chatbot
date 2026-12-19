@@ -1,49 +1,24 @@
 // Service Worker for Archie Chatbot PWA
-const CACHE_NAME = 'archie-v1';
-const urlsToCache = [
-  '/',
-  '/index.html',
-  '/manifest.json'
-];
+//
+// No caching: the old cache-first worker (archie-v1) kept serving a stale
+// index.html after each deploy, whose hashed bundle no longer existed, so
+// returning visitors got a blank page. This worker clears every old cache,
+// takes over open tabs and reloads them once so they pick up the live page.
+// Without a fetch handler every request goes straight to the network.
 
-// Install event
-self.addEventListener('install', event => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(cache => {
-        return cache.addAll(urlsToCache);
-      })
-  );
+self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
-// Fetch event
-self.addEventListener('fetch', event => {
-  event.respondWith(
-    caches.match(event.request)
-      .then(response => {
-        // Return cached response if found
-        if (response) {
-          return response;
-        }
-        // Otherwise fetch from network
-        return fetch(event.request);
-      }
-    )
-  );
-});
-
-// Activate event
 self.addEventListener('activate', event => {
-  event.waitUntil(
-    caches.keys().then(cacheNames => {
-      return Promise.all(
-        cacheNames.map(cacheName => {
-          if (cacheName !== CACHE_NAME) {
-            return caches.delete(cacheName);
-          }
-        })
-      );
-    })
-  );
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    const hadCache = names.length > 0;
+    await Promise.all(names.map(name => caches.delete(name)));
+    await self.clients.claim();
+    if (hadCache) {
+      const windows = await self.clients.matchAll({ type: 'window' });
+      windows.forEach(client => client.navigate(client.url));
+    }
+  })());
 });

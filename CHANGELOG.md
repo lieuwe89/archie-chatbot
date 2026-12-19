@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.6.5] - 2026-12-19
+### Fixed
+- Blank page for returning visitors: the cache-first service worker kept a stale `index.html` whose bundle no longer existed. `sw.js` now caches nothing, clears old caches and reloads open tabs once
+- Missing `/assets/*` files return 404 instead of `index.html`
+
 ## [2.6.4] - 2026-11-29
 ### Added
 - `server/routes.test.js`: `npm test` loads every route in a child process, so a route that fails to load (like 2.6.2) fails the tests
